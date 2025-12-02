@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Team Best Boss Time Ranking</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background: #eef3ff;
+        }
+        h1 {
+            text-align: center;
+        }
+        table {
+            width: 70%;
+            margin: 30px auto;
+            border-collapse: collapse;
+            background: white;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+            text-align: center;
+        }
+        th {
+            background: #4a6cf7;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background: #f6f8ff;
+        }
+        #loading {
+            text-align: center;
+            font-size: 16px;
+            margin-top: 30px;
+        }
+        #controls {
+            text-align: center;
+            margin-top: 20px;
+        }
+        button {
+            padding: 10px 20px;
+            background: #d9534f;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background: #c9302c;
+        }
+        #message {
+            margin-top: 15px;
+            text-align: center;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<h1>Apollo Boss – Team Best Times</h1>
+
+<div id="controls">
+    <button id="clearDBButton">🗑 Clear Database</button>
+    <div id="message"></div>
+</div>
+
+<div id="loading">Loading team data...</div>
+
+<table id="rankingTable" style="display: none;">
+    <tr>
+        <th>Rank</th>
+        <th>Team</th>
+        <th>Best Time</th>
+    </tr>
+</table>
+
+<script>
+    // CONFIG
+    const TEAM_LIST = ["A", "B", "C", "D", "E", "F", "G"];
+    const BASE_URL = "https://minecraftevent-bossmod-backend.fly.dev";
+    const ENDPOINT = "/display/team-status/defeated-boss";
+
+    async function fetchTeamTime(team) {
+        const url = `${BASE_URL}${ENDPOINT}?teamID=${team}`;
+        try {
+            const res = await fetch(url, {
+                headers: {"ngrok-skip-browser-warning": "true"},
+            });
+            if (!res.ok) return null;
+            return await res.json();
+        } catch {
+            return null;
+        }
+    }
+
+    async function loadRanking() {
+        const bestTimes = [];
+
+        for (const team of TEAM_LIST) {
+            const data = await fetchTeamTime(team);
+
+            if (!data || Object.keys(data).length === 0) {
+                bestTimes.push({ team, bestTime: null });
+                continue;
+            }
+
+            const times = Object.values(data);
+            const minTime = Math.min(...times);
+
+            bestTimes.push({ team, bestTime: minTime });
+        }
+
+        bestTimes.sort((a, b) => {
+            if (a.bestTime === null) return 1;
+            if (b.bestTime === null) return -1;
+            return a.bestTime - b.bestTime;
+        });
+
+        renderTable(bestTimes);
+    }
+
+    function renderTable(bestTimes) {
+        const table = document.getElementById("rankingTable");
+        const loading = document.getElementById("loading");
+
+        loading.style.display = "none";
+        table.style.display = "table";
+
+        table.innerHTML = `
+            <tr>
+                <th>Rank</th>
+                <th>Team</th>
+                <th>Best Time</th>
+            </tr>
+        `;
+
+        let rank = 1;
+
+        bestTimes.forEach(entry => {
+            const row = document.createElement("tr");
+
+            const timeDisplay = entry.bestTime === null
+                ? "No Time"
+                : (entry.bestTime / 1000).toFixed(2) + " sec";
+
+            row.innerHTML = `
+                <td>${entry.bestTime === null ? "-" : rank}</td>
+                <td>${entry.team}</td>
+                <td>${timeDisplay}</td>
+            `;
+
+            table.appendChild(row);
+            if (entry.bestTime !== null) rank++;
+        });
+    }
+
+    // -------------------------------
+    // CLEAR DATABASE BUTTON
+    // -------------------------------
+    document.getElementById("clearDBButton").addEventListener("click", async () => {
+        const msg = document.getElementById("message");
+
+        if (!confirm("Are you sure you want to clear the entire database?\nThis cannot be undone.")) {
+            return;
+        }
+
+        msg.textContent = "Clearing database...";
+
+        try {
+            const res = await fetch(`${BASE_URL}/debug/reset-db`, {
+                method: "DELETE",
+                headers: {
+                    "ngrok-skip-browser-warning": "true"
+                }
+            });
+
+            const data = await res.json();
+
+            if (res.ok) {
+                msg.style.color = "green";
+                msg.textContent = "Database has been reset!";
+                loadRanking(); // Refresh table
+            } else {
+                msg.style.color = "red";
+                msg.textContent = "Failed to reset DB: " + data.error;
+            }
+        } catch (err) {
+            msg.style.color = "red";
+            msg.textContent = "Network error: could not reset DB.";
+        }
+    });
+
+    loadRanking();
+</script>
+
+</body>
+</html>
